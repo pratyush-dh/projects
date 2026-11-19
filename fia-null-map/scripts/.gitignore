@@ -1,0 +1,5 @@
+data/
+*.db
+SQLite_FIADB_ENTIRE/
+ecodivisions.geojson
+__pycache__/

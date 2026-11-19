@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FIA Null Map</title>
+<meta name="description" content="Where FIA plot data are missing: share of NULL values by field category, by state, county, ecodivision or hexagon, for 2000-2009 and 2010 onward.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{
+  --bg:#f6f7f9; --surface:rgba(255,255,255,.84); --surface-solid:#fff; --surface-2:#eef0f3;
+  --border:rgba(15,23,42,.10); --text:#0f172a; --text-2:#475569; --text-3:#7a8699;
+  --accent:#3b6cff; --accent-contrast:#fff; --danger:#dc2626; --nodata:rgba(122,133,153,.24);
+  --radius:14px; --radius-sm:8px;
+  --shadow-1:0 1px 2px rgba(15,23,42,.06); --shadow-2:0 4px 16px rgba(15,23,42,.10); --shadow-3:0 12px 40px rgba(15,23,42,.16);
+  --blur:blur(16px) saturate(1.4); --ease:cubic-bezier(.2,.8,.2,1);
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+:root[data-theme="dark"]{
+  --bg:#0b0e14; --surface:rgba(22,26,35,.82); --surface-solid:#161a23; --surface-2:#1f2531;
+  --border:rgba(255,255,255,.09); --text:#e8ecf3; --text-2:#a3adbf; --text-3:#7b8598;
+  --accent:#6b8cff; --accent-contrast:#0b0e14; --nodata:rgba(160,172,196,.16);
+  --shadow-1:0 1px 2px rgba(0,0,0,.4); --shadow-2:0 4px 16px rgba(0,0,0,.45); --shadow-3:0 12px 40px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0b0e14; --surface:rgba(22,26,35,.82); --surface-solid:#161a23; --surface-2:#1f2531;
+    --border:rgba(255,255,255,.09); --text:#e8ecf3; --text-2:#a3adbf; --text-3:#7b8598;
+    --accent:#6b8cff; --accent-contrast:#0b0e14; --nodata:rgba(160,172,196,.16);
+    --shadow-1:0 1px 2px rgba(0,0,0,.4); --shadow-2:0 4px 16px rgba(0,0,0,.45); --shadow-3:0 12px 40px rgba(0,0,0,.6);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:13px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.micro{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:600}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+#map{position:fixed;inset:0;height:100dvh}
+.maplibregl-ctrl-bottom-right{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.maplibregl-ctrl-group{background:var(--surface-solid);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-2);overflow:hidden}
+.maplibregl-ctrl-group button{width:34px;height:34px}
+:root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1) hue-rotate(180deg)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1) hue-rotate(180deg)}}
+.maplibregl-ctrl-attrib{background:var(--surface)!important;color:var(--text-2)!important;border-radius:8px 0 0 0;font-size:10px}
+.maplibregl-ctrl-attrib a{color:var(--text-2)!important}
+
+.glass{background:var(--surface);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--border);box-shadow:var(--shadow-2);border-radius:var(--radius)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:var(--surface-solid)}}
+
+/* top bar */
+#top{position:fixed;z-index:20;top:calc(12px + env(safe-area-inset-top,0px));left:calc(76px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));
+  display:flex;gap:10px;align-items:center;pointer-events:none}
+#top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:0 14px;height:44px}
+.brand b{font-weight:600;letter-spacing:-.01em}
+.brand .mark{width:20px;height:20px}
+.sp{flex:1;pointer-events:none!important}
+.seg{display:inline-flex;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:5px 11px;color:var(--text-2);height:30px;display:inline-flex;align-items:center;gap:6px;transition:background .15s var(--ease),color .15s var(--ease)}
+.seg button[aria-pressed="true"]{background:var(--surface-solid);color:var(--text);box-shadow:var(--shadow-1)}
+.bar{display:flex;align-items:center;gap:10px;padding:0 8px;height:44px}
+.bar .lbl{padding-left:6px}
+
+/* rail */
+#rail{position:fixed;z-index:25;left:calc(12px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  width:52px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
+#rail .sep{width:24px;height:1px;background:var(--border);margin:4px 0}
+.rbtn{width:38px;height:38px;border-radius:11px;border:0;background:transparent;color:var(--text-2);display:grid;place-items:center;position:relative;transition:background .15s var(--ease),color .15s var(--ease)}
+.rbtn:hover{background:var(--surface-2);color:var(--text)}
+.rbtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-contrast)}
+.rbtn .tip{position:absolute;left:48px;top:50%;transform:translateY(-50%);background:var(--surface-solid);border:1px solid var(--border);box-shadow:var(--shadow-2);color:var(--text);border-radius:8px;padding:4px 8px;font-size:12px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.rbtn:hover .tip,.rbtn:focus-visible .tip{opacity:1}
+#rail .grow{flex:1}
+
+/* panels */
+.panel{position:fixed;z-index:22;display:flex;flex-direction:column;min-height:0;transition:transform .22s var(--ease),opacity .22s var(--ease)}
+#left{left:calc(76px + env(safe-area-inset-left,0px));top:calc(68px + env(safe-area-inset-top,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:340px}
+#right{right:calc(12px + env(safe-area-inset-right,0px));top:calc(68px + env(safe-area-inset-top,0px));width:320px;max-height:calc(100dvh - 160px)}
+.panel.hide{transform:translateX(-16px);opacity:0;pointer-events:none}
+#right.hide{transform:translateX(16px)}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 8px}
+.ph h2{margin:0;font-size:14px;font-weight:600;letter-spacing:-.01em}
+.iconbtn{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--text-2);display:grid;place-items:center}
+.iconbtn:hover{background:var(--surface-2);color:var(--text)}
+.pb{overflow:auto;padding:0 6px 10px 14px;margin-right:2px;flex:1;min-height:0;scrollbar-width:thin}
+.sec{padding:10px 8px 4px 0}
+.sec>.micro{display:block;margin-bottom:6px}
+.group{margin-bottom:6px}
+.row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;text-align:left;padding:7px 8px 7px 6px;border-radius:9px;color:var(--text)}
+.row:hover{background:var(--surface-2)}
+.row .dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--text-3);flex:none;position:relative}
+.row[aria-checked="true"] .dot{border-color:var(--accent)}
+.row[aria-checked="true"] .dot::after{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--accent)}
+.row .nm{flex:1;min-width:0}
+.row .meter{width:54px;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;flex:none}
+.row .meter i{display:block;height:100%;background:var(--text-2);border-radius:3px}
+.row .pc{width:46px;text-align:right;color:var(--text-2)}
+.sub{margin:2px 0 8px 30px;padding:2px 0 2px 10px;border-left:2px solid var(--border)}
+.sub .desc{color:var(--text-2);font-size:12px;margin:0 0 6px}
+.sub .row{padding:4px 6px;font-size:12px}
+.sub .row .nm{font-feature-settings:"tnum"}
+.slider{display:flex;align-items:center;gap:10px}
+.slider input{flex:1;accent-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--border);background:var(--surface-2);border-radius:99px;padding:4px 11px;font-size:12px;color:var(--text)}
+.chip:hover{border-color:var(--accent)}
+.legend{display:flex;flex-direction:column;gap:3px}
+.lg{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;font-size:12px;padding:1px 0}
+.lg i{width:18px;height:11px;border-radius:3px;border:1px solid var(--border)}
+.lg .ct{color:var(--text-3)}
+.note{color:var(--text-2);font-size:12px}
+.note p{margin:0 0 8px}
+.skel{height:34px;border-radius:9px;background:linear-gradient(90deg,var(--surface-2),transparent,var(--surface-2));background-size:200% 100%;animation:sh 1.2s infinite linear;margin:6px 0}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* inspector */
+.kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--text-2)}
+.kv b{color:var(--text);font-weight:500}
+.irow{display:grid;grid-template-columns:1fr 54px;gap:4px 10px;align-items:center;padding:5px 0}
+.irow.sel .nm{color:var(--accent);font-weight:600}
+.irow .nm{font-size:12px}
+.irow .v{text-align:right;font-size:12px}
+.irow .track{grid-column:1/-1;height:6px;background:var(--surface-2);border-radius:3px;position:relative;overflow:hidden}
+.irow .track i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--text-2)}
+.irow .track u{position:absolute;top:0;bottom:0;width:2px;background:var(--text-3);opacity:.7}
+.irow.sel .track i{background:var(--accent)}
+
+/* floating legend (map overlay) + tooltip + progress */
+#fleg{position:fixed;z-index:15;left:calc(76px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 12px;min-width:250px;transition:left .22s var(--ease)}
+body.leftopen #fleg{left:calc(428px + env(safe-area-inset-left,0px))}
+#fleg .ttl{font-weight:600;margin-bottom:6px}
+#fleg .ramp{display:flex;height:10px;border-radius:3px;overflow:hidden}
+#fleg .ramp i{flex:1;border-right:1px solid rgba(0,0,0,.08)}
+#fleg .ticks{display:flex;justify-content:space-between;color:var(--text-3);font-size:10.5px;margin-top:3px}
+#tip{position:fixed;z-index:40;pointer-events:none;padding:6px 10px;font-size:12px;border-radius:10px;opacity:0;transition:opacity .1s;white-space:nowrap}
+#prog{position:fixed;z-index:50;top:0;left:0;height:2px;width:0;background:var(--accent);transition:width .3s var(--ease),opacity .3s}
+#toast{position:fixed;z-index:60;left:50%;bottom:calc(70px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:8px 14px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s}
+
+/* mobile */
+#tabs{display:none}
+@media (max-width:760px){
+  #rail{display:none}
+  #top{left:calc(12px + env(safe-area-inset-left,0px))}
+  .brand b{display:none}
+  .seg button{padding:5px 8px}
+  #left,#right{left:0;right:0;top:auto;width:auto;bottom:0;max-height:58dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+  #left{height:58dvh;bottom:60px;border-radius:18px}
+  #right{bottom:60px;border-radius:18px;margin:0 8px}
+  #left{left:8px;right:8px}
+  .panel.hide{transform:translateY(24px)}
+  #right.hide{transform:translateY(24px)}
+  #fleg{left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(68px + env(safe-area-inset-bottom,0px));min-width:0;width:calc(100vw - 80px);max-width:300px}
+  body.leftopen #fleg{left:calc(8px + env(safe-area-inset-left,0px));display:none}
+  #tabs{display:flex;position:fixed;z-index:30;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));height:48px;padding:4px;gap:4px}
+  #tabs .rbtn{flex:1;width:auto;height:40px;display:flex;gap:8px;align-items:center;justify-content:center;font-size:12px}
+  #tabs .rbtn .tip{display:none}
+  .maplibregl-ctrl-bottom-right{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.seg button{white-space:nowrap}
+.themebar .seg button{padding:5px 8px;width:34px;justify-content:center}
+@media (max-width:760px){.bar .seg button{padding:5px 7px;font-size:12px}}
+@media (max-width:760px){.bar .lbl{display:none}.themebar{padding:0 6px}.themebar .seg button{width:30px;padding:5px 6px}#top{gap:8px}}
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<div id="map" role="application" aria-label="Map of the share of NULL values in FIA plot data"></div>
+
+<nav id="rail" class="glass" aria-label="Tools">
+  <button class="rbtn" id="b-data" aria-pressed="true" aria-label="Data layers"><svg class="i" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg><span class="tip">Data layers (L)</span></button>
+  <button class="rbtn" id="b-about" aria-pressed="false" aria-label="About this map"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span class="tip">About and method</span></button>
+  <div class="grow"></div>
+  <div class="sep"></div>
+  <button class="rbtn" id="b-theme" aria-label="Theme: system"><svg class="i" id="theme-ic" viewBox="0 0 24 24"></svg><span class="tip" id="theme-tip">Theme: system</span></button>
+</nav>
+
+<header id="top">
+  <div class="glass brand"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z"/><path d="M12 8.5 16 11v4.5l-4 2.3-4-2.3V11z" opacity=".55"/></svg><b>FIA null map</b></div>
+  <div class="sp"></div>
+  <div class="glass bar"><span class="micro lbl">Period</span>
+    <div class="seg" role="group" aria-label="Inventory period"><button id="p0" aria-pressed="false">2000–09</button><button id="p1" aria-pressed="true">2010 on</button></div>
+  </div>
+  <div class="glass bar themebar" role="group" aria-label="Theme">
+    <div class="seg">
+      <button data-t="light" aria-pressed="false" aria-label="Light theme" title="Light"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+      <button data-t="dark" aria-pressed="false" aria-label="Dark theme" title="Dark"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+      <button data-t="system" aria-pressed="true" aria-label="Match system theme" title="Auto"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<section id="left" class="panel glass" aria-label="Data layers">
+  <div class="ph"><h2 id="left-title">Data layers</h2><button class="iconbtn" id="left-x" aria-label="Close panel"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="pb" id="left-body"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+</section>
+
+<aside id="right" class="panel glass hide" aria-label="Cell details">
+  <div class="ph"><h2 id="r-title">Cell</h2><button class="iconbtn" id="right-x" aria-label="Close details (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="pb" id="right-body"></div>
+</aside>
+
+<div id="fleg" class="glass" aria-live="polite"></div>
+<div id="tip" class="glass" role="tooltip"></div>
+<div id="toast" class="glass" role="status"></div>
+<nav id="tabs" class="glass" aria-label="Panels">
+  <button class="rbtn" id="t-data" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Layers</button>
+  <button class="rbtn" id="t-about" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>About</button>
+  <button class="rbtn" id="t-theme"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Theme</button>
+</nav>
+
+<script type="application/json" id="nulldata">__DATA__</script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const prog=$("#prog"); prog.style.width="12%";
+const D=JSON.parse($("#nulldata").textContent);
+function unpack(b64){const bin=atob(b64),n=bin.length/2,out=new Float32Array(n);for(let i=0;i<n;i++){const v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);out[i]=v===65535?-1:v/100}return out}
+// decode lazily and cache
+const cache=new Map();
+const LV=()=>D.levels[S.level];const H=()=>LV().names.length;
+function arr(cat,field,p){const k=S.level+"|"+cat.id+"|"+(field||"")+"|"+p;if(!cache.has(k)){const v=LV().vals[cat.id];cache.set(k,unpack(field?v.perField[field][p]:v.pooled[p]))}return cache.get(k)}
+
+/* ---------- state ---------- */
+const TABLE_ORDER=[["tree","Tree records (live trees)"],["cond","Condition records (forest conditions)"],["plot","Plot records (sampled plots)"]];
+const S={level:"state",cat:D.cats[0].id,field:null,period:1,opacity:.85,basemap:"streets",theme:"system",sel:null,panel:"data"};
+function readHash(){try{const p=new URLSearchParams(location.hash.slice(1));
+  if(D.cats.some(c=>c.id===p.get("c")))S.cat=p.get("c");
+  const c=D.cats.find(c=>c.id===S.cat);if(p.get("f")&&c.fields.includes(p.get("f")))S.field=p.get("f");
+  if(D.levels[p.get("g")])S.level=p.get("g");
+  if(p.get("p")==="0"||p.get("p")==="1")S.period=+p.get("p");
+  if(["streets","satellite"].includes(p.get("b")))S.basemap=p.get("b");
+  if(p.get("o")&&+p.get("o")>=.2&&+p.get("o")<=1)S.opacity=+p.get("o");}catch(e){}}
+function writeHash(){try{const p=new URLSearchParams({g:S.level,c:S.cat,p:S.period,b:S.basemap,o:S.opacity});if(S.field)p.set("f",S.field);history.replaceState(null,"","#"+p)}catch(e){}}
+readHash();
+const cat=()=>D.cats.find(c=>c.id===S.cat);
+const cur=()=>arr(cat(),S.field,S.period);
+
+/* ---------- theme ---------- */
+const mq=window.matchMedia("(prefers-color-scheme: dark)");
+function themeStored(){try{return localStorage.getItem("fia-null-theme")}catch(e){return null}}
+function applyTheme(){const t=S.theme;const dark=t==="dark"||(t==="system"&&mq.matches);
+  if(t==="system")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);
+  $("#theme-tip").textContent="Theme: "+t;document.querySelectorAll("[data-t]").forEach(e=>e.setAttribute("aria-pressed",e.dataset.t===t));$("#b-theme").setAttribute("aria-label","Theme: "+t);
+  const ic={light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    dark:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',system:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>'};
+  $("#theme-ic").innerHTML=ic[t];return dark}
+S.theme=themeStored()||"system";
+function isDark(){return S.theme==="dark"||(S.theme==="system"&&mq.matches)}
+function setTheme(t){S.theme=t;try{localStorage.setItem("fia-null-theme",t)}catch(e){}applyTheme();onThemeChange()}
+function cycleTheme(){setTheme({system:"light",light:"dark",dark:"system"}[S.theme])}
+applyTheme();
+
+/* ---------- colour classes ---------- */
+const BREAKS=[0.5,1,2,5,10,25,50];
+const RAMP_LIGHT=["#fbeee2","#f7cfb4","#f3a883","#e5805f","#cb5260","#9d3066","#6a1f68","#361a4d"];
+const RAMP_DARK=["#2b1b5e","#3b3e92","#2f6aa3","#2a8fa0","#2fb08a","#6dcb5a","#c0df25","#fde725"];
+const ramp=()=>isDark()?RAMP_DARK:RAMP_LIGHT;
+const cls=v=>{let i=0;while(i<BREAKS.length&&v>=BREAKS[i])i++;return i};
+const classLabels=["< 0.5%","0.5–1%","1–2%","2–5%","5–10%","10–25%","25–50%","≥ 50%"];
+const fmt=v=>v<0?"–":v<10?v.toFixed(1)+"%":Math.round(v)+"%";
+
+/* ---------- map ---------- */
+const STYLE={streets:()=>isDark()?"https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  satellite:()=>({version:8,sources:{sat:{type:"raster",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:18,attribution:"Imagery © Esri, Maxar, Earthstar Geographics"}},layers:[{id:"sat",type:"raster",source:"sat"}]})};
+const map=new maplibregl.Map({container:"map",style:STYLE[S.basemap](),center:[-96,38.5],zoom:3.4,attributionControl:false,
+  dragRotate:false,pitchWithRotate:false,hash:false});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),"bottom-right");
+map.addControl(new maplibregl.ScaleControl({unit:"imperial"}),"bottom-right");
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:"FIADB 9.5 · hexagons: H3 res 4 · public (fuzzed) plot coordinates"}),"bottom-right");
+
+function paintExpr(){const r=ramp();const e=["step",["coalesce",["feature-state","v"],-1]];
+  // no data (-1) -> grey, else ramp classes
+  const stepExpr=["step",["coalesce",["feature-state","v"],-1],"__nd",0,r[0]];BREAKS.forEach((b,i)=>{stepExpr.push(b,r[i+1])});
+  stepExpr[2]=getComputedStyle(document.documentElement).getPropertyValue("--nodata").trim()||"rgba(122,133,153,.24)";return stepExpr}
+function lineW(){return {state:1,division:1,county:.35,hex:.5}[S.level]}
+function addDataLayers(){
+  if(!map.getSource("geo"))map.addSource("geo",{type:"geojson",data:LV().fc});
+  if(!map.getSource("stateb"))map.addSource("stateb",{type:"geojson",data:D.levels.state.fc});
+  const dark=isDark();
+  if(!map.getLayer("geo-fill"))map.addLayer({id:"geo-fill",type:"fill",source:"geo",paint:{"fill-color":paintExpr(),"fill-opacity":S.opacity}});
+  if(!map.getLayer("geo-line"))map.addLayer({id:"geo-line",type:"line",source:"geo",paint:{"line-color":dark?"rgba(255,255,255,.16)":"rgba(15,23,42,.16)","line-width":lineW()}});
+  if(!map.getLayer("geo-sel"))map.addLayer({id:"geo-sel",type:"line",source:"geo",filter:["==",["get","i"],-1],paint:{"line-color":dark?"#fff":"#0f172a","line-width":2.4}});
+  if(!map.getLayer("state-top"))map.addLayer({id:"state-top",type:"line",source:"stateb",paint:{"line-color":dark?"rgba(255,255,255,.62)":"rgba(15,23,42,.6)","line-width":1.1}});
+  applyValues();
+}
+let lastSource=null;
+function applyValues(){
+  if(!map.getSource("geo"))return;
+  const a=cur(),n=H();for(let i=0;i<n;i++)map.setFeatureState({source:"geo",id:i},{v:a[i]<0?-1:a[i]+0.0001});
+  if(map.getLayer("geo-fill")){map.setPaintProperty("geo-fill","fill-color",paintExpr());map.setPaintProperty("geo-fill","fill-opacity",S.opacity)}
+}
+function setLevel(l){if(l===S.level)return;S.level=l;closeRight();
+  const src=map.getSource("geo");if(src){map.removeFeatureState({source:"geo"});src.setData(LV().fc);if(map.getLayer("geo-line"))map.setPaintProperty("geo-line","line-width",lineW())}
+  renderAll();applyValues()}
+function onThemeChange(){applyTheme();
+  const dark=isDark();
+  map.setStyle(STYLE[S.basemap](),{diff:false});}
+map.on("style.load",()=>{addDataLayers();renderAll()});
+mq.addEventListener&&mq.addEventListener("change",()=>{if(S.theme==="system")onThemeChange()});
+
+const BOUNDS={us:[[-125.5,24.2],[-66.5,49.6]],ak:[[-170,51],[-129,72]],hi:[[-161,18.6],[-154.5,22.5]],pr:[[-68,17.4],[-64.4,18.8]],gu:[[144.5,13],[145.2,13.8]]};
+function go(k){map.fitBounds(BOUNDS[k],{padding:padding(),duration:900})}
+function padding(){const m=innerWidth<=760;return m?{top:70,bottom:260,left:20,right:20}:{top:80,bottom:40,left:S.panel&&!$("#left").classList.contains("hide")?440:100,right:$("#right").classList.contains("hide")?40:350}}
+map.fitBounds(BOUNDS.us,{padding:padding(),duration:0});
+
+/* ---------- left panel ---------- */
+function natOf(c,f){return f?c.natField[f][S.period]:c.nat[S.period]}
+function renderData(){
+  const b=$("#left-body");let h="";
+  h+=`<div class="sec"><span class="micro">Geography</span><div class="seg" role="group" aria-label="Geography level" style="display:flex">${[["state","States"],["county","Counties"],["division","Ecodivisions"],["hex","Hexagons"]].map(([k,n])=>`<button data-l="${k}" aria-pressed="${S.level===k}" style="flex:1;justify-content:center;padding:5px 4px">${n}</button>`).join("")}</div></div>`;
+  h+='<div class="sec"><span class="micro">Field category · share of NULL values</span>';
+  TABLE_ORDER.forEach(([t,name])=>{h+=`<div class="group"><div class="micro" style="margin:8px 0 4px;text-transform:none;letter-spacing:0;font-size:11.5px">${name}</div>`;
+    D.cats.filter(c=>c.table===t).forEach(c=>{const v=c.nat[S.period];const on=c.id===S.cat;
+      h+=`<button class="row" role="radio" aria-checked="${on}" data-c="${c.id}"><span class="dot"></span><span class="nm">${c.label}</span><span class="meter"><i style="width:${Math.min(100,Math.sqrt(v)*10)}%"></i></span><span class="pc num">${fmt(v)}</span></button>`;
+      if(on){h+=`<div class="sub"><p class="desc">${c.desc}</p>`;
+        h+=`<button class="row" role="radio" aria-checked="${S.field===null}" data-f=""><span class="dot"></span><span class="nm">All fields (pooled)</span><span class="pc num">${fmt(c.nat[S.period])}</span></button>`;
+        c.fields.forEach(f=>{h+=`<button class="row" role="radio" aria-checked="${S.field===f}" data-f="${f}"><span class="dot"></span><span class="nm">${f}</span><span class="pc num">${fmt(c.natField[f][S.period])}</span></button>`});
+        h+="</div>"}});
+    h+="</div>"});
+  h+="</div>";
+  h+=`<div class="sec"><span class="micro">Map</span>
+    <div class="slider"><label for="op" class="note" style="width:60px">Opacity</label><input id="op" type="range" min="20" max="100" value="${Math.round(S.opacity*100)}" aria-label="Layer opacity"><span class="num note" id="opv" style="width:34px;text-align:right">${Math.round(S.opacity*100)}%</span></div>
+    <div style="margin-top:10px" class="seg" role="group" aria-label="Basemap"><button data-b="streets" aria-pressed="${S.basemap==="streets"}">Streets</button><button data-b="satellite" aria-pressed="${S.basemap==="satellite"}">Satellite</button></div></div>`;
+  h+=`<div class="sec"><span class="micro">Legend · units per class</span><div class="legend" id="lg"></div></div>`;
+  h+=`<div class="sec"><span class="micro">Highest null share</span><div id="rank"></div></div>`;
+  h+=`<div class="sec"><span class="micro">Go to</span><div class="chips"><button class="chip" data-g="us">Contiguous US</button><button class="chip" data-g="ak">Alaska</button><button class="chip" data-g="hi">Hawaii</button><button class="chip" data-g="pr">Puerto Rico &amp; USVI</button><button class="chip" data-g="gu">Guam</button></div></div>`;
+  b.innerHTML=h;
+  b.querySelectorAll("[data-c]").forEach(e=>e.onclick=()=>{S.cat=e.dataset.c;S.field=null;renderAll();applyValues()});
+  b.querySelectorAll("[data-f]").forEach(e=>e.onclick=()=>{S.field=e.dataset.f||null;renderAll();applyValues()});
+  b.querySelectorAll("[data-l]").forEach(e=>e.onclick=()=>setLevel(e.dataset.l));
+  b.querySelectorAll("[data-b]").forEach(e=>e.onclick=()=>{S.basemap=e.dataset.b;writeHash();map.setStyle(STYLE[S.basemap](),{diff:false})});
+  b.querySelectorAll("[data-g]").forEach(e=>e.onclick=()=>go(e.dataset.g));
+  $("#op").oninput=ev=>{S.opacity=ev.target.value/100;$("#opv").textContent=ev.target.value+"%";if(map.getLayer("geo-fill"))map.setPaintProperty("geo-fill","fill-opacity",S.opacity);writeHash()};
+  renderLegend();renderRank()}
+function renderRank(){const el=$("#rank");if(!el)return;const a=cur(),names=LV().names,k=names.length>200?8:10;
+  const idx=[...a.keys()].filter(i=>a[i]>=0).sort((x,y)=>a[y]-a[x]).slice(0,k);
+  el.innerHTML=idx.length?idx.map(i=>`<button class="row" data-r="${i}"><span class="nm">${names[i]}</span><span class="meter"><i style="width:${Math.min(100,Math.sqrt(a[i])*10)}%"></i></span><span class="pc num">${fmt(a[i])}</span></button>`).join(""):'<p class="note">No units with enough records.</p>';
+  el.querySelectorAll("[data-r]").forEach(e=>e.onclick=()=>{const i=+e.dataset.r;selectCell(i,false);focus(i)})}
+function focus(i){const b=LV().bbox[i];map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:padding(),maxZoom:S.level==="hex"||S.level==="county"?8:6.5,duration:800})}
+function legendCounts(){const a=cur(),n=new Array(9).fill(0);for(let i=0;i<a.length;i++){if(a[i]<0)n[8]++;else n[cls(a[i])]++}return n}
+function renderLegend(){
+  const r=ramp(),n=legendCounts(),c=cat();let h="";
+  for(let i=0;i<8;i++)h+=`<div class="lg"><i style="background:${r[i]}"></i><span>${classLabels[i]}</span><span class="ct num">${n[i].toLocaleString()}</span></div>`;
+  h+=`<div class="lg"><i style="background:var(--nodata)"></i><span>Fewer than ${D.minN} records (often no forest)</span><span class="ct num">${n[8].toLocaleString()}</span></div>`;
+  const el=$("#lg");if(el)el.innerHTML=h;
+  const label=S.field?`${S.field} (${c.label})`:c.label;
+  $("#fleg").innerHTML=`<div class="ttl">${label}</div><div class="micro" style="margin-bottom:6px">Share of NULL values · ${S.period?"2010 on":"2000–09"}</div><div class="ramp">${r.map(x=>`<i style="background:${x}"></i>`).join("")}</div><div class="ticks"><span>0%</span><span>1</span><span>5</span><span>25</span><span>≥50%</span></div>`}
+function renderAbout(){
+  $("#left-body").innerHTML=`<div class="note sec">
+  <p><b>What this shows.</b> For each state, county, ecodivision (Cleland) or ~1,700 km² hexagon, the share of FIA records whose value is NULL, for a group of related fields. Dark/bright = more missing.</p>
+  <p><b>Records counted.</b> Tree fields: live trees. Condition fields: forest conditions. Plot fields: sampled plots (status 1 or 2). Base and enhanced grids, production plots, 2000 onward.</p>
+  <p><b>Which fields.</b> Only fields that should be filled for every record in those denominators. Fields that are empty by design (damage detail that exists only when damage is present, decay class of dead trees, regional extras, site-tree ages) are excluded, so a NULL here is a genuine gap, not “not applicable”. Cubic-foot volume is not mapped: it is always NULL for trees under 5 in. DBH (100% of them), so its null share would only measure the sapling share. Site index is not collected on every condition, so part of that gap is structural.</p>
+  <p><b>Period.</b> 2000–09 includes the transition from periodic to annual inventories; 2010 on is the annual system.</p>
+  <p><b>Units with fewer than ${D.minN} records</b> of the table are faded. State borders stay on top at every level. Counties: Census 2020 1:20m boundaries; ecodivisions cover the US only.</p>
+  <p><b>Location.</b> Public plot coordinates are fuzzed by up to about 1 mile, which is irrelevant at cell size. Source: FIADB 9.5 (SQLite export), computed with <code>fia_nulls/01_extract_nulls.py</code> and <code>02_build.py</code>.</p></div>`}
+function renderAll(){
+  $("#p0").setAttribute("aria-pressed",S.period===0);$("#p1").setAttribute("aria-pressed",S.period===1);
+  if(S.panel==="data"){$("#left-title").textContent="Data layers";renderData()}else{$("#left-title").textContent="About and method";renderAbout();renderLegend()}
+  writeHash();if(S.sel!==null)renderInspector(S.sel)}
+
+/* ---------- panel toggles ---------- */
+function setPanel(p){const open=!$("#left").classList.contains("hide");
+  if(open&&S.panel===p){$("#left").classList.add("hide");document.body.classList.remove("leftopen")}
+  else{S.panel=p;$("#left").classList.remove("hide");document.body.classList.add("leftopen");renderAll()}
+  syncBtns()}
+function syncBtns(){const open=!$("#left").classList.contains("hide");
+  [["#b-data","data"],["#b-about","about"],["#t-data","data"],["#t-about","about"]].forEach(([s,p])=>$(s).setAttribute("aria-pressed",open&&S.panel===p));}
+$("#b-data").onclick=()=>setPanel("data");$("#t-data").onclick=()=>setPanel("data");
+$("#b-about").onclick=()=>setPanel("about");$("#t-about").onclick=()=>setPanel("about");
+$("#left-x").onclick=()=>{$("#left").classList.add("hide");document.body.classList.remove("leftopen");syncBtns()};
+$("#b-theme").onclick=cycleTheme;$("#t-theme").onclick=cycleTheme;document.querySelectorAll("[data-t]").forEach(e=>e.onclick=()=>setTheme(e.dataset.t));
+$("#p0").onclick=()=>{S.period=0;renderAll();applyValues()};$("#p1").onclick=()=>{S.period=1;renderAll();applyValues()};
+document.body.classList.add("leftopen");
+if(innerWidth<=760){$("#left").classList.add("hide");document.body.classList.remove("leftopen")}
+syncBtns();
+
+/* ---------- hover + inspector ---------- */
+const tip=$("#tip");
+function featAt(pt){const f=map.queryRenderedFeatures(pt,{layers:["geo-fill"]});return f.length?f[0].properties.i:null}
+map.on("mousemove",e=>{const i=featAt(e.point);map.getCanvas().style.cursor=i===null?"":"pointer";
+  if(i===null){tip.style.opacity=0;return}
+  const a=cur()[i],c=cat(),n=LV().counts[c.table+S.period][i];
+  tip.innerHTML=`<b>${LV().names[i]}</b> · <b class="num">${a<0?"Too few records":fmt(a)}</b> NULL · <span class="num">${n.toLocaleString()}</span> ${c.table} records`;
+  tip.style.opacity=1;tip.style.left=Math.min(innerWidth-240,e.originalEvent.clientX+14)+"px";tip.style.top=(e.originalEvent.clientY+14)+"px"});
+map.on("mouseout",()=>tip.style.opacity=0);
+map.on("click",e=>{const i=featAt(e.point);if(i===null){closeRight();return}selectCell(i,true)});
+function selectCell(i,fly){S.sel=i;renderInspector(i);$("#right").classList.remove("hide");
+  if(map.getLayer("geo-sel"))map.setFilter("geo-sel",["==",["get","i"],i]);
+  if(fly&&innerWidth>760){const b=LV().bbox[i];map.easeTo({center:[(b[0]+b[2])/2,(b[1]+b[3])/2],padding:padding(),duration:500})}}
+function closeRight(){S.sel=null;$("#right").classList.add("hide");if(map.getLayer("geo-sel"))map.setFilter("geo-sel",["==",["get","i"],-1])}
+function renderInspector(i){
+  const bb=LV().bbox[i],p=S.period,C=LV().counts;
+  $("#r-title").textContent=LV().names[i];
+  let h=`<div class="sec"><div class="kv"><span>Level</span><b>${{state:"State",county:"County",division:"Ecodivision",hex:"Hexagon"}[S.level]}</b></div><div class="kv"><span>Centre</span><b class="num">${((bb[1]+bb[3])/2).toFixed(2)}°, ${((bb[0]+bb[2])/2).toFixed(2)}°</b></div>
+   <div class="kv"><span>Tree records</span><b class="num">${C["tree"+p][i].toLocaleString()}</b></div>
+   <div class="kv"><span>Condition records</span><b class="num">${C["cond"+p][i].toLocaleString()}</b></div>
+   <div class="kv"><span>Plot records</span><b class="num">${C["plot"+p][i].toLocaleString()}</b></div></div>
+   <div class="sec"><span class="micro">NULL share by category · ${p?"2010 on":"2000–09"} <span style="text-transform:none;letter-spacing:0">(tick = other period)</span></span>`;
+  D.cats.forEach(c=>{const a=arr(c,null,p)[i],b=arr(c,null,1-p)[i];
+    h+=`<div class="irow ${c.id===S.cat?"sel":""}"><span class="nm">${c.label}</span><span class="v num">${a<0?"–":fmt(a)}</span><div class="track">${a>=0?`<i style="width:${Math.min(100,Math.sqrt(a)*10)}%"></i>`:""}${b>=0?`<u style="left:${Math.min(99,Math.sqrt(b)*10)}%"></u>`:""}</div></div>`});
+  h+="</div>";$("#right-body").innerHTML=h}
+$("#right-x").onclick=closeRight;
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.key!=="Escape")return;
+  if(e.key==="Escape"){if(!$("#right").classList.contains("hide"))closeRight();else if(innerWidth<=760){$("#left").classList.add("hide");syncBtns()}}
+  else if(e.key==="l"||e.key==="L")setPanel("data");
+  else if(e.key==="["){$("#left").classList.add("hide");document.body.classList.remove("leftopen");syncBtns()}
+  else if(e.key==="]"){setPanel(S.panel)}});
+
+map.on("load",()=>{prog.style.width="100%";setTimeout(()=>prog.style.opacity=0,400)});
+map.on("error",e=>{if(e&&e.error&&/style|fetch|Failed/i.test(String(e.error.message||e.error))){const t=$("#toast");t.textContent="Basemap could not load. The data layer still works; try Satellite or reload.";t.style.opacity=1;setTimeout(()=>t.style.opacity=0,5000)}});
+const dbg=o=>{document.documentElement.dataset.dbg=JSON.stringify(Object.assign(JSON.parse(document.documentElement.dataset.dbg||"{}"),o))};
+map.on("error",e=>dbg({err:String(e&&e.error&&e.error.message||e)}));
+map.on("idle",()=>{try{dbg({idle:1,src:!!map.getSource("geo"),lay:!!map.getLayer("geo-fill"),q:map.queryRenderedFeatures({layers:["geo-fill"]}).length,z:map.getZoom()})}catch(x){dbg({exc:String(x)})}});
+window.__fia={S,map,selectCell,setCat:(c,f)=>{S.cat=c;S.field=f||null;renderAll();applyValues()}};
+renderAll();
+})();
+</script>
+</body>
+</html>

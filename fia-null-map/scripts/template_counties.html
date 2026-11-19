@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FIA Sparse Counties</title>
+<meta name="description" content="US counties with fewer than N FIA plots, with no forest plot, or with no plot at all.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+/*CSS*/
+:root{--c-none:#a50f15;--c-nof:#f28e2b;--c-few:#3b6fa8;--c-ok:#8d99ab}
+:root[data-theme="dark"]{--c-none:#ff6b6b;--c-nof:#ffb454;--c-few:#79b4f0;--c-ok:#6b7589}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c-none:#ff6b6b;--c-nof:#ffb454;--c-few:#79b4f0;--c-ok:#6b7589}}
+.cls{display:grid;grid-template-columns:20px 16px 1fr auto;gap:8px;align-items:center;width:100%;border:0;background:transparent;text-align:left;padding:8px 8px 8px 4px;border-radius:9px;color:var(--text)}
+.cls:hover{background:var(--surface-2)}
+.cls .sw{width:16px;height:16px;border-radius:5px;border:1px solid var(--border)}
+.cls .eye{width:18px;height:18px;color:var(--text-2)}
+.cls[aria-pressed="false"]{opacity:.5}
+.cls[aria-pressed="false"] .sw{background:transparent!important;border-style:dashed}
+.cls b{font-variant-numeric:tabular-nums;font-weight:600}
+.cls small{display:block;color:var(--text-3);font-size:11px;line-height:1.3}
+.big{font:600 26px/1.1 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.stat div{background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.stat span{display:block;color:var(--text-2);font-size:11px}
+.srow .pc{width:34px}
+
+.seg button{white-space:nowrap}
+.themebar .seg button{padding:5px 8px;width:34px;justify-content:center}
+@media (max-width:760px){.bar .seg button{padding:5px 7px;font-size:12px}}
+@media (max-width:760px){.bar .lbl{display:none}.themebar{padding:0 6px}.themebar .seg button{width:30px;padding:5px 6px}#top{gap:8px}}
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<div id="map" role="application" aria-label="Map of US counties with few or no FIA plots"></div>
+
+<nav id="rail" class="glass" aria-label="Tools">
+  <button class="rbtn" id="b-data" aria-pressed="true" aria-label="Counties panel"><svg class="i" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg><span class="tip">Counties (L)</span></button>
+  <button class="rbtn" id="b-about" aria-pressed="false" aria-label="About this map"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span class="tip">About and method</span></button>
+  <div class="grow"></div><div class="sep"></div>
+  <button class="rbtn" id="b-theme" aria-label="Theme: system"><svg class="i" id="theme-ic" viewBox="0 0 24 24"></svg><span class="tip" id="theme-tip">Theme: system</span></button>
+</nav>
+
+<header id="top">
+  <div class="glass brand"><svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z"/><path d="M12 8.5 16 11v4.5l-4 2.3-4-2.3V11z" opacity=".55"/></svg><b>FIA sparse counties</b></div>
+  <div class="sp"></div>
+  <div class="glass bar"><span class="micro lbl">Plots counted</span>
+    <div class="seg" role="group" aria-label="Plots counted"><button id="m-all" aria-pressed="true">All plots</button><button id="m-base" aria-pressed="false">Base grid</button></div>
+  </div>
+  <div class="glass bar themebar" role="group" aria-label="Theme">
+    <div class="seg">
+      <button data-t="light" aria-pressed="false" aria-label="Light theme" title="Light"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+      <button data-t="dark" aria-pressed="false" aria-label="Dark theme" title="Dark"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+      <button data-t="system" aria-pressed="true" aria-label="Match system theme" title="Auto"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<section id="left" class="panel glass" aria-label="Counties">
+  <div class="ph"><h2 id="left-title">Sparse counties</h2><button class="iconbtn" id="left-x" aria-label="Close panel"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="pb" id="left-body"></div>
+</section>
+<aside id="right" class="panel glass hide" aria-label="County details">
+  <div class="ph"><h2 id="r-title">County</h2><button class="iconbtn" id="right-x" aria-label="Close details (Esc)"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="pb" id="right-body"></div>
+</aside>
+<div id="fleg" class="glass" aria-live="polite"></div>
+<div id="tip" class="glass" role="tooltip"></div>
+<div id="toast" class="glass" role="status"></div>
+<nav id="tabs" class="glass" aria-label="Panels">
+  <button class="rbtn" id="t-data" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Counties</button>
+  <button class="rbtn" id="t-about" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>About</button>
+  <button class="rbtn" id="t-theme"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Theme</button>
+</nav>
+
+<script type="application/json" id="cdata">__DATA__</script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const prog=$("#prog");prog.style.width="12%";
+const D=JSON.parse($("#cdata").textContent);
+const N=D.names.length;
+const S={basis:"all",n:10,hide:new Set(),opacity:.85,basemap:"streets",theme:"system",sel:null,panel:"data"};
+const CL=[
+ {k:0,id:"none",label:"No plots at all",desc:"Not a single sampled plot since 2000",c:"--c-none"},
+ {k:1,id:"nof",label:"Plots, but none forest",desc:"Sampled, never found forest",c:"--c-nof"},
+ {k:2,id:"few",label:()=>`Fewer than ${S.n} plots`,desc:"Has a forest plot, but too few to estimate",c:"--c-few"},
+ {k:3,id:"ok",label:()=>`${S.n} or more plots`,desc:"Context only",c:"--c-ok"}];
+function readHash(){try{const p=new URLSearchParams(location.hash.slice(1));
+  if(p.get("b")==="base")S.basis="base";
+  const n=+p.get("n");if(n>=1&&n<=50)S.n=n;
+  if(p.get("h"))p.get("h").split(",").forEach(x=>{if(["0","1","2","3"].includes(x))S.hide.add(+x)});
+  if(["streets","satellite"].includes(p.get("m")))S.basemap=p.get("m")}catch(e){}}
+function writeHash(){try{const p=new URLSearchParams({b:S.basis,n:S.n,m:S.basemap});if(S.hide.size)p.set("h",[...S.hide].join(","));history.replaceState(null,"","#"+p)}catch(e){}}
+readHash();
+const nA=()=>S.basis==="all"?D.n_all:D.n_base, fA=()=>S.basis==="all"?D.f_all:D.f_base;
+function klass(i){const n=nA()[i],f=fA()[i];return n===0?0:f===0?1:n<S.n?2:3}
+
+/* theme */
+const mq=matchMedia("(prefers-color-scheme: dark)");
+function stored(){try{return localStorage.getItem("fia-null-theme")}catch(e){return null}}
+S.theme=stored()||"system";
+const isDark=()=>S.theme==="dark"||(S.theme==="system"&&mq.matches);
+function applyTheme(){const t=S.theme;if(t==="system")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);
+  $("#theme-tip").textContent="Theme: "+t;document.querySelectorAll("[data-t]").forEach(e=>e.setAttribute("aria-pressed",e.dataset.t===t));$("#b-theme").setAttribute("aria-label","Theme: "+t);
+  const ic={light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',dark:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',system:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>'};
+  $("#theme-ic").innerHTML=ic[t]}
+function setTheme(t){S.theme=t;try{localStorage.setItem("fia-null-theme",t)}catch(e){}applyTheme();map.setStyle(STYLE[S.basemap](),{diff:false})}
+function cycleTheme(){setTheme({system:"light",light:"dark",dark:"system"}[S.theme])}
+applyTheme();
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* map */
+const STYLE={streets:()=>isDark()?"https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json":"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  satellite:()=>({version:8,sources:{sat:{type:"raster",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:18,attribution:"Imagery © Esri, Maxar, Earthstar Geographics"}},layers:[{id:"sat",type:"raster",source:"sat"}]})};
+const map=new maplibregl.Map({container:"map",style:STYLE[S.basemap](),center:[-96,38.5],zoom:3.4,attributionControl:false,dragRotate:false,pitchWithRotate:false});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),"bottom-right");
+map.addControl(new maplibregl.ScaleControl({unit:"imperial"}),"bottom-right");
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:"FIADB 9.5 · counties: Census 2020 1:20m"}),"bottom-right");
+function fillColor(){return ["match",["coalesce",["feature-state","k"],-1],0,css("--c-none"),1,css("--c-nof"),2,css("--c-few"),3,css("--c-ok"),"rgba(0,0,0,0)"]}
+function fillOpacity(){return ["match",["coalesce",["feature-state","k"],-1],3,.22*S.opacity/.85,-1,0,S.opacity]}
+function addLayers(){
+  if(!map.getSource("co"))map.addSource("co",{type:"geojson",data:D.fc});
+  if(!map.getSource("st"))map.addSource("st",{type:"geojson",data:D.states});
+  const dark=isDark();
+  if(!map.getLayer("co-fill"))map.addLayer({id:"co-fill",type:"fill",source:"co",paint:{"fill-color":fillColor(),"fill-opacity":fillOpacity()}});
+  if(!map.getLayer("co-line"))map.addLayer({id:"co-line",type:"line",source:"co",paint:{"line-color":dark?"rgba(255,255,255,.18)":"rgba(15,23,42,.2)","line-width":.35}});
+  if(!map.getLayer("co-sel"))map.addLayer({id:"co-sel",type:"line",source:"co",filter:["==",["get","i"],-1],paint:{"line-color":dark?"#fff":"#0f172a","line-width":2.4}});
+  if(!map.getLayer("st-top"))map.addLayer({id:"st-top",type:"line",source:"st",paint:{"line-color":dark?"rgba(255,255,255,.62)":"rgba(15,23,42,.6)","line-width":1.1}});
+  if(S.sel!==null)map.setFilter("co-sel",["==",["get","i"],S.sel]);
+  applyStates();
+}
+function applyStates(){if(!map.getSource("co"))return;
+  for(let i=0;i<N;i++){const k=klass(i);map.setFeatureState({source:"co",id:i},{k:S.hide.has(k)?-1:k})}
+  if(map.getLayer("co-fill")){map.setPaintProperty("co-fill","fill-color",fillColor());map.setPaintProperty("co-fill","fill-opacity",fillOpacity())}}
+map.on("style.load",()=>{addLayers();renderAll()});
+mq.addEventListener&&mq.addEventListener("change",()=>{if(S.theme==="system"){applyTheme();map.setStyle(STYLE[S.basemap](),{diff:false})}});
+const BOUNDS={us:[[-125.5,24.2],[-66.5,49.6]],ak:[[-170,51],[-129,72]],hi:[[-161,18.6],[-154.5,22.5]],pr:[[-68,17.4],[-64.4,18.8]]};
+function padding(){const m=innerWidth<=760;return m?{top:70,bottom:260,left:20,right:20}:{top:80,bottom:40,left:$("#left").classList.contains("hide")?100:440,right:$("#right").classList.contains("hide")?40:350}}
+const go=k=>map.fitBounds(BOUNDS[k],{padding:padding(),duration:900});
+map.fitBounds(BOUNDS.us,{padding:padding(),duration:0});
+
+/* panels */
+function counts(){const c=[0,0,0,0];for(let i=0;i<N;i++)c[klass(i)]++;return c}
+function stateRows(){const m=new Map();
+  for(let i=0;i<N;i++){const k=klass(i);const s=D.st[i];if(!m.has(s))m.set(s,{s,tot:0,flag:0,none:0,nof:0,few:0});const r=m.get(s);r.tot++;if(k<3)r.flag++;if(k===0)r.none++;if(k===1)r.nof++;if(k===2)r.few++}
+  return [...m.values()].filter(r=>r.flag>0).sort((a,b)=>b.flag-a.flag||b.flag/b.tot-a.flag/a.tot)}
+function renderData(){
+  const c=counts(),tot=c[0]+c[1]+c[2];
+  let h=`<div class="sec"><div class="stat"><div><span>Counties flagged</span><div class="big">${tot.toLocaleString()}</div></div><div><span>of ${N.toLocaleString()} counties</span><div class="big">${(100*tot/N).toFixed(1)}%</div></div></div></div>`;
+  h+=`<div class="sec"><span class="micro">Plot threshold</span><div class="slider"><label for="nn" class="note" style="width:84px">Fewer than</label><input id="nn" type="range" min="1" max="30" value="${S.n}" aria-label="Plot threshold"><span class="num note" id="nnv" style="width:56px;text-align:right">${S.n} plots</span></div></div>`;
+  h+=`<div class="sec"><span class="micro">Classes · click to show or hide</span>`;
+  CL.forEach(x=>{const lab=typeof x.label==="function"?x.label():x.label,on=!S.hide.has(x.k);
+    h+=`<button class="cls" data-k="${x.k}" aria-pressed="${on}" aria-label="${lab}: ${on?"shown":"hidden"}"><svg class="i eye" viewBox="0 0 24 24">${on?'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>':'<path d="m2 2 20 20"/><path d="M6.7 6.7C3.8 8.5 2 12 2 12s3.5 7 10 7c1.9 0 3.6-.6 5.1-1.5"/><path d="M9.9 5.2C10.6 5.1 11.3 5 12 5c6.5 0 10 7 10 7s-.9 1.8-2.5 3.5"/>'}</svg><span class="sw" style="background:var(${x.c})"></span><span>${lab}<small>${x.desc}</small></span><b>${c[x.k].toLocaleString()}</b></button>`});
+  h+=`</div>`;
+  h+=`<div class="sec"><span class="micro">Map</span><div class="slider"><label for="op" class="note" style="width:60px">Opacity</label><input id="op" type="range" min="20" max="100" value="${Math.round(S.opacity*100)}" aria-label="Layer opacity"><span class="num note" id="opv" style="width:34px;text-align:right">${Math.round(S.opacity*100)}%</span></div>
+   <div style="margin-top:10px" class="seg" role="group" aria-label="Basemap"><button data-b="streets" aria-pressed="${S.basemap==="streets"}">Streets</button><button data-b="satellite" aria-pressed="${S.basemap==="satellite"}">Satellite</button></div></div>`;
+  const rows=stateRows();
+  h+=`<div class="sec"><span class="micro">By state · flagged counties</span>`+(rows.length?rows.slice(0,40).map(r=>`<button class="row srow" data-s="${r.s}"><span class="nm">${D.stateNames[r.s]||r.s}<small style="color:var(--text-3)"> ${[r.none?r.none+" none":"",r.nof?r.nof+" no forest":"",r.few?r.few+" few":""].filter(Boolean).join(" · ")}</small></span><span class="pc num">${r.flag}</span></button>`).join(""):'<p class="note">No counties flagged.</p>')+`</div>`;
+  h+=`<div class="sec"><span class="micro">Go to</span><div class="chips"><button class="chip" data-g="us">Contiguous US</button><button class="chip" data-g="ak">Alaska</button><button class="chip" data-g="hi">Hawaii</button><button class="chip" data-g="pr">Puerto Rico</button></div></div>`;
+  const b=$("#left-body");b.innerHTML=h;
+  b.querySelectorAll("[data-k]").forEach(e=>e.onclick=()=>{const k=+e.dataset.k;S.hide.has(k)?S.hide.delete(k):S.hide.add(k);renderAll();applyStates()});
+  b.querySelectorAll("[data-b]").forEach(e=>e.onclick=()=>{S.basemap=e.dataset.b;writeHash();map.setStyle(STYLE[S.basemap](),{diff:false})});
+  b.querySelectorAll("[data-g]").forEach(e=>e.onclick=()=>go(e.dataset.g));
+  b.querySelectorAll("[data-s]").forEach(e=>e.onclick=()=>zoomState(e.dataset.s));
+  $("#nn").oninput=ev=>{S.n=+ev.target.value;$("#nnv").textContent=S.n+" plots";applyStates();renderLegend();const cc=counts();b.querySelectorAll(".cls b").forEach((x,i)=>x.textContent=cc[i].toLocaleString());
+    b.querySelectorAll(".cls span:nth-of-type(2)").forEach((el,i)=>{if(i>=2)el.firstChild.textContent=typeof CL[i].label==="function"?CL[i].label():CL[i].label})};
+  $("#nn").onchange=()=>{writeHash();renderAll()};
+  $("#op").oninput=ev=>{S.opacity=ev.target.value/100;$("#opv").textContent=ev.target.value+"%";if(map.getLayer("co-fill"))map.setPaintProperty("co-fill","fill-opacity",fillOpacity());writeHash()};
+  renderLegend()}
+function zoomState(abbr){let w=1e9,s=1e9,e=-1e9,n=-1e9;for(let i=0;i<N;i++)if(D.st[i]===abbr){const b=D.bbox[i];if(b[2]-b[0]>300)continue;w=Math.min(w,b[0]);s=Math.min(s,b[1]);e=Math.max(e,b[2]);n=Math.max(n,b[3])}
+  if(w<1e9)map.fitBounds([[w,s],[e,n]],{padding:padding(),maxZoom:7,duration:800})}
+function renderLegend(){const c=counts();
+  $("#fleg").innerHTML=`<div class="ttl">Counties with few or no FIA plots</div><div class="micro" style="margin-bottom:6px">${S.basis==="all"?"All plots":"Base grid only"} · since 2000</div>`+
+   CL.slice(0,3).map(x=>`<div class="lg" style="grid-template-columns:18px 1fr auto"><i style="background:var(${x.c});border:0"></i><span>${typeof x.label==="function"?x.label():x.label}</span><span class="ct num">${c[x.k].toLocaleString()}</span></div>`).join("")}
+function renderAbout(){$("#left-body").innerHTML=`<div class="note sec">
+ <p><b>What counts as a plot.</b> A physical FIA plot (state, unit, county, plot number) with at least one <i>sampled</i> visit since 2000 (status forest or non-forest; inaccessible or denied visits are not counted). Production plots only.</p>
+ <p><b>Forest plot.</b> A plot with at least one visit where forest was found (status 1). “Plots, but none forest” counts counties whose every sampled plot was non-forest.</p>
+ <p><b>Plots counted.</b> “All plots” includes intensified grids; “Base grid” is the standard one-plot-per-6,000-acre grid only. The threshold slider sets N in “fewer than N plots”.</p>
+ <p><b>Classes</b> are exclusive and checked in this order: no plots, none forest, fewer than N, N or more.</p>
+ <p><b>Caveats.</b> FIA publishes county codes from older boundaries. Renamed counties were remapped (Miami-Dade, Oglala Lakota); four old Alaska units that were split into several boroughs are shown with the old unit's counts on each part. Virginia independent cities often have no plots of their own. Pacific territories are not in the Census file. Few plots in a county is not an error of FIA: the sample is designed for state and regional estimates, not counties.</p></div>`}
+function renderAll(){["#m-all","#m-base"].forEach(s=>$(s).setAttribute("aria-pressed",(s==="#m-all")===(S.basis==="all")));
+  if(S.panel==="data"){$("#left-title").textContent="Sparse counties";renderData()}else{$("#left-title").textContent="About and method";renderAbout();renderLegend()}
+  writeHash();if(S.sel!==null)renderInspector(S.sel)}
+function setPanel(p){const open=!$("#left").classList.contains("hide");
+  if(open&&S.panel===p){$("#left").classList.add("hide");document.body.classList.remove("leftopen")}else{S.panel=p;$("#left").classList.remove("hide");document.body.classList.add("leftopen");renderAll()}syncBtns()}
+function syncBtns(){const open=!$("#left").classList.contains("hide");[["#b-data","data"],["#b-about","about"],["#t-data","data"],["#t-about","about"]].forEach(([s,p])=>$(s).setAttribute("aria-pressed",open&&S.panel===p))}
+$("#b-data").onclick=$("#t-data").onclick=()=>setPanel("data");$("#b-about").onclick=$("#t-about").onclick=()=>setPanel("about");
+$("#left-x").onclick=()=>{$("#left").classList.add("hide");document.body.classList.remove("leftopen");syncBtns()};
+$("#b-theme").onclick=$("#t-theme").onclick=cycleTheme;document.querySelectorAll("[data-t]").forEach(e=>e.onclick=()=>setTheme(e.dataset.t));
+$("#m-all").onclick=()=>{S.basis="all";renderAll();applyStates()};$("#m-base").onclick=()=>{S.basis="base";renderAll();applyStates()};
+document.body.classList.add("leftopen");if(innerWidth<=760){$("#left").classList.add("hide");document.body.classList.remove("leftopen")}syncBtns();
+
+/* hover + inspector */
+const tip=$("#tip");
+const featAt=pt=>{const f=map.queryRenderedFeatures(pt,{layers:["co-fill"]});return f.length?f[0].properties.i:null};
+const kname=k=>["No plots at all","Plots, none forest","Fewer than "+S.n+" plots",S.n+" or more plots"][k];
+map.on("mousemove",e=>{const i=featAt(e.point);map.getCanvas().style.cursor=i===null?"":"pointer";if(i===null||S.hide.has(klass(i))){tip.style.opacity=0;return}
+  tip.innerHTML=`<b>${D.names[i]}</b> · <span class="num">${nA()[i]}</span> plots, <span class="num">${fA()[i]}</span> forest`;tip.style.opacity=1;tip.style.left=Math.min(innerWidth-260,e.originalEvent.clientX+14)+"px";tip.style.top=(e.originalEvent.clientY+14)+"px"});
+map.on("mouseout",()=>tip.style.opacity=0);
+map.on("click",e=>{const i=featAt(e.point);if(i===null||S.hide.has(klass(i))){closeRight();return}selectCell(i,true)});
+function selectCell(i,fly){S.sel=i;renderInspector(i);$("#right").classList.remove("hide");if(map.getLayer("co-sel"))map.setFilter("co-sel",["==",["get","i"],i]);
+  if(fly&&innerWidth>760){const b=D.bbox[i];map.easeTo({center:[(b[0]+b[2])/2,(b[1]+b[3])/2],padding:padding(),duration:500})}}
+function closeRight(){S.sel=null;$("#right").classList.add("hide");if(map.getLayer("co-sel"))map.setFilter("co-sel",["==",["get","i"],-1])}
+function renderInspector(i){const k=klass(i);
+  $("#r-title").textContent=D.names[i];
+  $("#right-body").innerHTML=`<div class="sec"><div class="kv"><span>Class</span><b style="color:var(${CL[k].c})">${kname(k)}</b></div>
+   <div class="stat" style="margin-top:8px"><div><span>Plots (${S.basis==="all"?"all":"base grid"})</span><div class="big">${nA()[i]}</div></div><div><span>Forest plots</span><div class="big">${fA()[i]}</div></div></div>
+   <div class="kv"><span>All plots / base grid</span><b class="num">${D.n_all[i]} / ${D.n_base[i]}</b></div>
+   <div class="kv"><span>Forest, all / base grid</span><b class="num">${D.f_all[i]} / ${D.f_base[i]}</b></div>
+   <div class="kv"><span>County FIPS</span><b class="num">${String(D.fips[i]).padStart(5,"0")}</b></div>
+   ${D.merged[i]?'<p class="note" style="margin-top:8px">FIA records this area under an older, larger county code. The counts shown are for that combined unit.</p>':""}</div>`}
+$("#right-x").onclick=closeRight;
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.key!=="Escape")return;
+  if(e.key==="Escape"){if(!$("#right").classList.contains("hide"))closeRight();else if(innerWidth<=760){$("#left").classList.add("hide");syncBtns()}}
+  else if(e.key==="l"||e.key==="L")setPanel("data");else if(e.key==="["){$("#left").classList.add("hide");document.body.classList.remove("leftopen");syncBtns()}else if(e.key==="]")setPanel(S.panel)});
+map.on("load",()=>{prog.style.width="100%";setTimeout(()=>prog.style.opacity=0,400)});
+map.on("error",e=>{if(e&&e.error&&/style|fetch|Failed/i.test(String(e.error.message||e.error))){const t=$("#toast");t.textContent="Basemap could not load. The data layer still works; try Satellite or reload.";t.style.opacity=1;setTimeout(()=>t.style.opacity=0,5000)}});
+window.__fia={S,map,klass,counts};
+renderAll();
+})();
+</script>
+</body>
+</html>
