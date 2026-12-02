@@ -1,0 +1,5 @@
+numpy
+pandas
+tzdata
+# only for build_zones.py
+shapely

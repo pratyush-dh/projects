@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Flights That Barely Cost Clock Time</title>
+<meta name="description" content="An interactive aviation atlas of US domestic schedules and what time zones do to the clock.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Roboto+Serif:ital,opsz,wght@0,8..144,300;0,8..144,400;0,8..144,500;0,8..144,600;1,8..144,300;1,8..144,400&display=swap">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header id="masthead">
+ <div id="edition"></div>
+ <div id="title">
+  <p class="kicker">An interactive aviation atlas · United States domestic</p>
+  <h1>Flights That Barely Cost Clock Time</h1>
+  <p class="deck">How can you spend hours flying and barely move the clock, or land before you left?</p>
+ </div>
+ <button id="theme" role="switch" aria-label="Dark theme"><span>Light</span><i></i><span>Dark</span></button>
+</header>
+
+<main>
+ <aside id="explore" aria-label="Explore flights">
+  <button id="grip" aria-label="Resize panel"></button>
+  <div id="search">
+   <input id="q" type="search" placeholder="Airport code, name or city" aria-label="Search airports" role="combobox" aria-expanded="false" aria-controls="suggest" autocomplete="off" spellcheck="false">
+   <div id="suggest" role="listbox"></div>
+  </div>
+  <div id="browse"></div>
+ </aside>
+
+ <section id="stage" aria-label="Map">
+  <svg id="base" aria-hidden="true"></svg>
+  <canvas id="network" aria-hidden="true"></canvas>
+  <svg id="over" role="img" aria-label="Map of US airports, flight connections and time zones"></svg>
+  <div id="key"></div>
+  <p id="credit">BTS · OurAirports · US Census · Time zones © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL)</p>
+  <div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="reset">Reset</button><button id="zonetoggle" aria-pressed="false" aria-controls="zonebar">Time zones</button></div>
+  <nav id="zonebar" aria-label="Time zones and their current time"></nav>
+ </section>
+
+ <aside id="detail" aria-label="Details" aria-live="polite" inert></aside>
+</main>
+
+<div id="tip" role="tooltip"></div>
+<div id="loading"><p>Plotting the atlas…</p></div>
+
+<script src="https://unpkg.com/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+if(!window.d3||!window.topojson){
+ document.getElementById('loading').innerHTML='<p>The map libraries could not be loaded. Check your connection.</p><button onclick="location.reload()">Try again</button>';
+}else{
+const DATA=__DATA__, TOPO=__STATES__, ZONEGEO=__ZONES__;
+/*__JS__*/
+}
+</script>
+</body>
+</html>
